@@ -146,7 +146,7 @@ Resources:
         DailyDiscoverySchedule:
           Type: Schedule
           Properties:
-            ScheduleExpression: rate(6 hours)
+            Schedule: rate(6 hours)
             Enabled: false
             Description: Optional 6-hour scheduled job discovery trigger
 
