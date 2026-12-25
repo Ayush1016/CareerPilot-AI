@@ -74,8 +74,15 @@ jobs:
       - uses: aws-actions/setup-sam@v2
 
       - name: Build and deploy serverless stack
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
         run: |
           sam build --template-file template.yaml
+          PARAMS=("Environment=prod" "DatabaseUrl=${DATABASE_URL}")
+          if [ -n "${OPENROUTER_API_KEY}" ]; then
+            PARAMS+=("OpenRouterApiKey=${OPENROUTER_API_KEY}")
+          fi
           sam deploy \
             --no-confirm-changeset \
             --no-fail-on-empty-changeset \
@@ -84,10 +91,7 @@ jobs:
             --capabilities CAPABILITY_IAM \
             --resolve-s3 \
             --resolve-image-repos \
-            --parameter-overrides \
-              Environment=prod \
-              DatabaseUrl="${{ secrets.DATABASE_URL }}" \
-              OpenRouterApiKey="${{ secrets.OPENROUTER_API_KEY }}"
+            --parameter-overrides "${PARAMS[@]}"
 
       - name: Read stack outputs
         id: outputs
