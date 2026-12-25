@@ -122,7 +122,7 @@ Resources:
     Properties:
       FunctionName: !Sub "careerpilot-api-${Environment}"
       PackageType: Image
-      Architectures: [arm64]
+      Architectures: [x86_64]
       Environment:
         Variables:
           DATABASE_URL: !Ref DatabaseUrl
