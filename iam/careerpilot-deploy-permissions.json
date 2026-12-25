@@ -21,7 +21,10 @@
       ],
       "Resource": [
         "arn:aws:cloudformation:us-east-1:158031729762:stack/careerpilot-*",
-        "arn:aws:cloudformation:us-east-1:158031729762:stack/aws-sam-cli-managed-default/*"
+        "arn:aws:cloudformation:us-east-1:158031729762:stack/careerpilot-*/*",
+        "arn:aws:cloudformation:us-east-1:158031729762:stack/aws-sam-cli-managed-default",
+        "arn:aws:cloudformation:us-east-1:158031729762:stack/aws-sam-cli-managed-default/*",
+        "arn:aws:cloudformation:us-east-1:aws:transform/Serverless-2016-10-31"
       ]
     },
     {
@@ -39,6 +42,8 @@
         "s3:DeleteBucketPolicy",
         "s3:PutBucketPublicAccessBlock",
         "s3:PutEncryptionConfiguration",
+        "s3:PutBucketVersioning",
+        "s3:PutLifecycleConfiguration",
         "s3:PutBucketTagging"
       ],
       "Resource": [
@@ -93,7 +98,12 @@
         "ecr:PutImage",
         "ecr:UploadLayerPart",
         "ecr:BatchGetImage",
-        "ecr:GetDownloadUrlForLayer"
+        "ecr:GetDownloadUrlForLayer",
+        "ecr:SetRepositoryPolicy",
+        "ecr:GetRepositoryPolicy",
+        "ecr:PutLifecyclePolicy",
+        "ecr:TagResource",
+        "ecr:ListImages"
       ],
       "Resource": "*"
     },
