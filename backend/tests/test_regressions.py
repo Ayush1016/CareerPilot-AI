@@ -179,9 +179,15 @@ def test_usd_salary_converts_with_real_rate_and_date(monkeypatch):
     assert info["fx_date"] == "2026-12-18"
 
 
-def test_no_rate_means_no_conversion():
+def test_no_rate_means_no_conversion(monkeypatch):
+    import httpx
+
+    def _fail_get(*_args, **_kwargs):
+        raise httpx.ConnectError("offline test")
+
+    monkeypatch.setattr(httpx, "get", _fail_get)
     svc = CurrencyExchangeService()
     svc._rates_per_usd = {}
-    svc._fetched_at = 10**12
+    svc._fetched_at = 0.0
     info = svc.build_salary_display(75000, None, "USD", "$75,000", search_mode="global")
     assert info["inr_equivalent_lpa"] is None and info["fx_date"] is None
