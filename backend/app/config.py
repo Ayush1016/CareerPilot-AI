@@ -64,9 +64,9 @@ def _split_csv(raw: str) -> List[str]:
 
 
 def get_settings() -> Settings:
-    """Load settings dynamically so updates to backend/.env take effect immediately."""
+    """Load settings dynamically so updates to backend/.env take effect immediately without overriding explicit env vars."""
     if ENV_FILE_PATH.exists():
-        load_dotenv(ENV_FILE_PATH, override=True)
+        load_dotenv(ENV_FILE_PATH, override=False)
 
     raw_origins = os.getenv(
         "CORS_ORIGINS",
