@@ -180,12 +180,7 @@ def test_usd_salary_converts_with_real_rate_and_date(monkeypatch):
 
 
 def test_no_rate_means_no_conversion(monkeypatch):
-    import httpx
-
-    def _fail_get(*_args, **_kwargs):
-        raise httpx.ConnectError("offline test")
-
-    monkeypatch.setattr(httpx, "get", _fail_get)
+    monkeypatch.setattr(CurrencyExchangeService, "_refresh_rates_sync", lambda _self: None)
     svc = CurrencyExchangeService()
     svc._rates_per_usd = {}
     svc._fetched_at = 0.0
