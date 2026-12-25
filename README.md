@@ -1,103 +1,148 @@
 # CareerPilot AI
 
-**CareerPilot AI** is an AI-powered career engineering and interview preparation platform built with **FastAPI**, **React + TypeScript**, **LangChain + OpenRouter**, **PyMuPDF / python-docx**, and **SQLAlchemy (SQLite / PostgreSQL-ready)**.
+**CareerPilot AI** is a full-stack AI career engineering, job discovery, and application tracking platform built with **FastAPI**, **React + TypeScript**, **LangChain + OpenRouter**, **SQLAlchemy**, **Neon PostgreSQL 18**, and **AWS Lambda + HTTP API Gateway v2**.
+
+- **GitHub Repository:** https://github.com/Ayush1016/CareerPilot-AI
+- **Live Production URL (Single-Origin HTTPS — Frontend + Backend):** https://maokw0po6h.execute-api.us-east-1.amazonaws.com
+- **Live Backend API Base URL:** `https://maokw0po6h.execute-api.us-east-1.amazonaws.com/api`
+- **Health Check:** https://maokw0po6h.execute-api.us-east-1.amazonaws.com/api/health
+
+> **Hosting Note:** Both the React SPA (`/`, `/assets/*`) and FastAPI backend (`/api/*`) are currently served from the same HTTPS API Gateway HTTP API v2 endpoint (zero CORS errors). A private encrypted S3 bucket is synced on every deploy and ready for CloudFront OAC once AWS Support completes account verification for CloudFront.
 
 ---
 
-## Core MVP Modules
+## Problem Statement & Solution
 
-1. **Dashboard Overview**
-   - Live database-backed metrics across resume audits, ATS checks, content rewrites, job compatibility scores, interview readiness, and tracked applications.
-   - Resume analysis history, interview completion tracker, application stage pipeline, and unified recent activity feed.
-2. **Resume Analyzer**
-   - Upload **PDF** and **DOCX** resumes (up to 10 MB, validated on client and server).
-   - Extract and inspect full document text using `PyMuPDF` and `python-docx`.
-   - Generate structured OpenRouter AI audits covering categorized skills, work experience, projects, education, overall score, strengths, weaknesses, and recommendations.
-3. **ATS Compatibility Analyzer**
-   - Compare any saved or newly uploaded resume against a **pasted** or **uploaded** (`.pdf`, `.docx`, `.txt`) job description.
-   - Combines lexical token pre-scanning with structured LLM evaluation to report ATS score, keyword coverage percentage, matched keywords, missing keywords/skills, parseability findings, and recommendations.
-4. **AI Resume Improver**
-   - Dedicated modes for **Professional Summary**, **Experience Bullet Points**, and **Project Descriptions**.
-   - Enforces factual accuracy guardrails (never invents employers, credentials, or fake metrics; inserts explicit `[X%]` / `[N+]` placeholders where real metrics can be added).
-   - Includes primary rewrite, concise alternative version, key changes log, and one-click clipboard copy.
-5. **Job Matching & Skill Gap Matrix**
-   - Multi-dimensional compatibility scoring (Overall, Technical Fit, Experience Fit, Education Fit).
-   - Detailed skill gap matrix filterable by priority (`Critical`, `Important`, `Nice-to-Have`) plus one-click **Save to Application Tracker**.
-6. **AI Interview Preparation**
-   - Generates tailored **Technical** and **HR / Behavioral** interview loops from your resume and target job description.
-   - Interactive answer submission with live AI scoring (0–100), constructive feedback, strengths, areas to improve, and toggleable suggested model answers.
-7. **Smart Application Tracker**
-   - Full 8-stage career CRM (`Discovered`, `Shortlisted`, `Ready to Apply`, `Applied`, `Assessment`, `Interview`, `Rejected`, `Offer Received`) tracking platform, match score, tailored resume version used, interview stage, applied date, follow-up date, notes, and live conversion analytics.
-8. **Autonomous AI Job Hunter**
-   - **Resume-Driven Automatic Discovery**: Extracts skills, experience, projects, education, and suitable job titles (`ResumeProfileService`) and queries legitimate public feeds (Remotive, Arbeitnow, The Muse), public ATS feeds (Greenhouse, Lever), and optional credentialed partner APIs (Adzuna, LinkedIn Partner API, Naukri Partner API) + manual LinkedIn/Naukri/portal URL importer (`JobSourceService`).
-   - **Deduplication & Date Integrity**: Canonicalizes URLs, fingerprints `(company, role, location)` (`JobDeduplicationService`), and strictly separates **Posted Date** (`posted_at`) from **Discovered Date** (`discovered_at`).
-   - **12-Filter Latest Job Search**: Filter by `24h` / `3d` / `7d` / `30d`, location, Remote/Hybrid/On-site, experience range, minimum salary, company, employment type, role, platform, and minimum match %, sorted by latest posting date, match score, or experience.
-   - **Transparent 5-Factor Weighted Matching & 3-Category Keyword Intelligence**: Deterministic weighted formula (40% Mandatory Skills, 15% Preferred/Keywords, 20% Experience, 15% Responsibilities & Projects, 10% Education) plus Existing Keywords (A), Missing Keywords with placement & project guidance (B), and Legitimate Recommended Keywords (C).
-   - **AI Resume Tailoring & PDF/DOCX Export**: Generates job-specific tailored resumes + cover letters while keeping the original resume untouched, with side-by-side comparison and downloadable **PDF** and **DOCX** exports (`ResumeTailoringService`).
-   - **Dual-Mode Application Automation**: Mode A (Manual / Assisted form-fill fields, screening Q&A, cover letter, portal launch & tracker sync) and Mode B (Authorized Auto-Apply with explicit user authorization gate and confirmation receipt verification—never storing LinkedIn/Naukri passwords or bypassing anti-bot protections).
+Job seekers typically juggle disconnected tools to audit resumes, estimate ATS alignment, filter relevant roles across regions/currencies, tailor bullets truthfully, prepare for interviews, and track applications.
+
+**CareerPilot AI** unifies these workflows with a strict **no-fabrication design**:
+- **Deterministic scoring & verification** for resume quality, experience duration (date-verified with overlap deduplication), job-to-resume compatibility, and live FX currency conversion.
+- **Structured LLM workflows** via OpenRouter + LangChain for qualitative feedback, rewriting, cover letters, RAG career chat, and interview coaching — returning explicit configuration errors when `OPENROUTER_API_KEY` is missing rather than fake responses.
 
 ---
 
-## Project Structure
+## Key Features
 
-```text
-CareerPilot/
-├── README.md
-├── sample_data/               # Ready-to-use sample PDF/DOCX resumes & JD for local testing
-├── backend/
-│   ├── .env.example           # Backend environment template
-│   ├── requirements.txt       # Python dependencies
-│   ├── app/
-│   │   ├── main.py            # FastAPI entrypoint & CORS middleware
-│   │   ├── config.py          # Dynamic .env settings loader
-│   │   ├── db/
-│   │   │   ├── database.py    # SQLAlchemy 2.0 engine (SQLite default, Postgres-ready)
-│   │   │   ├── models.py      # ORM models
-│   │   │   └── repository.py  # Clean data-access layer
-│   │   ├── schemas/
-│   │   │   └── models.py      # Pydantic v2 API & structured LLM schemas
-│   │   ├── services/
-│   │   │   ├── document_parser.py # PyMuPDF & python-docx extraction + validation
-│   │   │   └── ai_service.py      # LangChain + OpenRouter structured orchestration
-│   │   └── routers/           # Modular REST API routers
-│   └── tests/
-│       └── test_api.py        # Pytest test suite
-└── frontend/
-    ├── .env.example           # Frontend environment template
-    ├── package.json
-    ├── vite.config.ts
-    └── src/
-        ├── components/        # Reusable UI components (ScoreRing, ResumePicker, ConfigModal, ErrorBanner)
-        ├── pages/             # Landing page + 7 SaaS workspaces
-        ├── services/api.ts    # Typed REST API client
-        ├── styles/global.css  # Executive SaaS design system
-        └── types/index.ts     # Shared TypeScript interfaces
+- **Dashboard Overview:** Live database-backed metrics across analyzed resumes, ATS checks, matches, interview readiness, and application pipeline.
+- **Resume Analyzer:** Upload PDF/DOCX (≤ 10 MB) via `PyMuPDF` and `python-docx`; inspect extracted text; calculate deterministic 8-category quality scores; generate structured AI audits; manage multiple resumes (preview, rename, set active, delete).
+- **Autonomous AI Job Hunter:**
+  - **India & Global Modes:** Routes backend queries separately for India (city filters, INR/LPA/monthly salary) and Global markets (country selector, original currency + live INR equivalent with FX date/provider).
+  - **Authorized Sources:** Active public feeds — **Greenhouse**, **The Muse**, **Remotive**, **Arbeitnow**. Configurable ATS boards — **Lever**, **Ashby** (add/remove/toggle from the UI without code changes). Credential-gated — **Jooble**, **Adzuna**, **Naukri Partner**, **LinkedIn Partner**. Always-active manual job URL importer. (Foundit, Internshala, Shine, Apna, and Unstop have no public self-serve APIs and are reported honestly with zero scraping.)
+  - **Deduplication & Freshness:** Canonical URL + SHA-256 `(company, title, location)` deduplication, `content_hash` update detection, multi-source attribution (`job_source_attributions`), and separate `posted_at`, `first_seen_at`, `last_updated_at`, `last_seen_at`, and `last_verified_at` timestamps with expiry detection.
+  - **Resilience:** Shared HTTP helper with timeout, retry + exponential backoff, `401`/`403` (`access_denied`), `429` (`rate_limited` + `Retry-After`), malformed JSON rejection, and per-source health tracking.
+- **ATS Compatibility Analyzer:** Compares resumes against pasted or uploaded JDs (`.pdf`, `.docx`, `.txt`) for keyword coverage, missing skills, and parseability improvements.
+- **AI Resume Improver & Tailoring:** Factual rewriting for summaries, experience bullets, and project descriptions, plus job-specific tailored resumes with side-by-side comparison and **PDF / DOCX export**.
+- **AI Interview Coach:** Role- and JD-specific Technical and HR/Behavioral questions, interactive answer evaluation, feedback, and suggested answers.
+- **AI Career Assistant (RAG) & Career Intelligence:** Local TF-IDF retrieval over uploaded resumes and saved jobs, skill-gap roadmaps, company/salary/market intelligence, and scam-risk flags.
+- **Smart Application Tracker:** 8-stage pipeline (`Discovered` → `Shortlisted` → `Ready to Apply` → `Applied` → `Assessment` → `Interview` → `Rejected` → `Offer Received`) with notes, follow-ups, and analytics.
+- **Notifications, Scheduler & Audit Logs:** Deduplicated in-app alerts, quiet hours, digest preview, persistent `SchedulerState` with concurrency lock (`1h`/`3h`/`6h`/`12h`/`24h` interval), and audit logs.
+
+---
+
+## System Architecture
+
+```mermaid
+flowchart TD
+    User["User Browser (Desktop / Mobile)"] --> APIGW["AWS API Gateway HTTP API v2 (HTTPS)"]
+    APIGW --> Lambda["AWS Lambda Container (Python 3.13, x86_64, Mangum)"]
+    Lambda --> SPA["Bundled React + TypeScript SPA (/ and /assets/*)"]
+    Lambda --> API["FastAPI REST API (/api/*)"]
+    API --> Neon["Neon PostgreSQL 18 (us-east-1, SSL)"]
+    API --> OR["OpenRouter API (LangChain Structured LLM)"]
+    API --> Jobs["Job Feeds (Greenhouse, The Muse, Remotive, Arbeitnow, Lever, Ashby, Jooble, Adzuna)"]
+    API --> FX["Live FX Rates (open.er-api.com / Frankfurter)"]
+    Lambda --> CW["CloudWatch Logs (14-day retention)"]
+    EB["EventBridge Rule (rate 6h, Disabled Initially)"] -.-> Lambda
+    CI["GitHub Actions (OIDC)"] --> SAM["AWS SAM Deploy"]
+    CI --> S3["Private S3 Bucket (AES-256 Backup, CloudFront-Ready)"]
 ```
 
 ---
 
-## Environment Variables
+## Technology Stack
 
-### Backend (`backend/.env`)
+- **Backend:** Python 3.13, FastAPI, Pydantic v2, SQLAlchemy 2.0, `psycopg[binary]`, `httpx`, `PyMuPDF`, `python-docx`, `mangum`
+- **AI:** OpenRouter API, LangChain (`langchain-core`, `langchain-openai`) structured JSON outputs
+- **Frontend:** React 18, TypeScript, Vite, Lucide Icons, custom CSS design system (Dark Futuristic + Coastal Blue with Dark / Light / System themes)
+- **Database:** SQLite (local dev default) · **Neon PostgreSQL 18** (production, SSL)
+- **Cloud & CI/CD:** AWS Lambda (`x86_64` container), HTTP API Gateway v2, private S3, CloudWatch Logs (14-day retention), EventBridge (disabled), ECR, AWS SAM, GitHub Actions with OIDC (`CareerPilot-GitHub-Actions-Role`)
 
-Copy `backend/.env.example` to `backend/.env`:
+---
+
+## OpenRouter AI Configuration & Cost Note
+
+- **Environment variables:** `OPENROUTER_API_KEY`, `OPENROUTER_MODEL` (default: `openai/gpt-4o-mini`), `OPENROUTER_BASE_URL` (`https://openrouter.ai/api/v1`).
+- **No paid fallbacks:** `AIService` only invokes the configured `OPENROUTER_MODEL`.
+- **Cost transparency:** `openai/gpt-4o-mini` is a low-cost paid model (`$0.15/1M` input, `$0.60/1M` output tokens). Deterministic features (Job Hunter, experience calculation, weighted matching, keyword intelligence, tracker, notifications) require **zero** AI calls. Set a spend cap in your OpenRouter dashboard to prevent unexpected usage.
+
+---
+
+## Resume Parsing & Job Matching Workflow
+
+1. **Upload & Parse:** Validates file extension and size (≤ 10 MB), extracts text via `PyMuPDF` / `python-docx`.
+2. **Experience Engine:** Extracts individual employment records with dates, separates full-time vs internship/freelance/part-time, deduplicates overlapping periods, and flags missing dates instead of inventing years.
+3. **Resume Quality Score:** Deterministic 8-category scoring stored per resume ID.
+4. **Job Discovery & Normalization:** Fetches from active sources, normalizes region/currency/work-mode, filters non-engineering roles, deduplicates across sources while preserving attribution, and tracks freshness separately from discovery dates.
+5. **Weighted Matching:** Computes transparent compatibility scores (mandatory skills, preferred keywords, verified experience, responsibilities/projects, education) plus 3-category keyword intelligence.
+
+---
+
+## Neon PostgreSQL & AWS Deployment
+
+- **Neon DB:** Serverless PostgreSQL 18 in `us-east-1` (`neondb`, SSL required). `backend/app/db/database.py` automatically normalizes `postgres://` and `postgresql://` URLs to `postgresql+psycopg://` for `psycopg` v3.
+- **Cold-start schema init:** `backend/app/lambda_handler.py` calls `init_db()` on Lambda initialization because Mangum runs with `lifespan="off"`.
+- **21 tables:** `resumes`, `resume_profiles`, `resume_analyses`, `ats_analyses`, `resume_improvements`, `job_matches`, `interview_sessions`, `interview_questions`, `discovered_jobs`, `discovered_job_evaluations`, `job_source_attributions`, `company_boards`, `scheduler_state`, `tailored_resumes`, `application_packages`, `job_applications`, `source_health`, `ingestion_runs`, `notifications`, `notification_preferences`, `audit_logs`.
+- **AWS Stack (`careerpilot-ai-prod`, `us-east-1`):** Defined in [template.yaml](template.yaml). Estimated MVP cost is **~$0.00–$0.20/mo** (no EC2, no NAT Gateway, no paid RDS).
+
+---
+
+## GitHub Actions CI/CD
+
+Workflow: [.github/workflows/deploy.yml](.github/workflows/deploy.yml) (triggered on push to `main` or manual `workflow_dispatch`):
+1. Runs backend `pytest` suite (`36` tests) and frontend `tsc -b`, `vitest run`, and `vite build`.
+2. Builds the single-origin frontend bundle (`VITE_API_BASE_URL="/"`) into `backend/static`.
+3. Authenticates to AWS via **GitHub OIDC** (`CareerPilot-GitHub-Actions-Role`, no long-lived AWS keys).
+4. Runs `sam build` and `sam deploy` for `careerpilot-ai-prod`.
+5. Syncs backup frontend assets to the private S3 bucket with cache-control headers.
+6. Runs post-deployment HTTPS smoke tests against `/api/health`, `/`, and `/api/job-hunter/sources`.
+
+**Required GitHub Repository Secrets:** `AWS_GITHUB_DEPLOY_ROLE_ARN`, `DATABASE_URL`, `OPENROUTER_API_KEY`.
+
+---
+
+## Environment Variables (`.env.example`)
+
+Copy `backend/.env.example` → `backend/.env` (never commit real secrets):
 
 ```env
-OPENROUTER_API_KEY=sk-or-v1-your-key-here
+OPENROUTER_API_KEY=
 OPENROUTER_MODEL=openai/gpt-4o-mini
 OPENROUTER_BASE_URL=https://openrouter.ai/api/v1
-APP_SITE_URL=http://localhost:5173
-APP_TITLE=CareerPilot AI
 DATABASE_URL=sqlite:///./careerpilot.db
 MAX_UPLOAD_SIZE_MB=10
-CORS_ORIGINS=http://localhost:5173,http://127.0.0.1:5173,http://localhost:3000
+CORS_ORIGINS=http://localhost:5174,http://127.0.0.1:5174
+
+# Optional Authorized Job Platform Integrations
+JOOBLE_API_KEY=
+ADZUNA_APP_ID=
+ADZUNA_API_KEY=
+ADZUNA_COUNTRY=in
+GREENHOUSE_BOARDS=
+LEVER_SITES=
+ASHBY_BOARDS=
+NAUKRI_CLIENT_ID=
+NAUKRI_API_KEY=
+LINKEDIN_PARTNER_CLIENT_ID=
+LINKEDIN_PARTNER_ACCESS_TOKEN=
+
+# Optional Scheduler Defaults
+JOB_SCHEDULER_ENABLED=false
+JOB_REFRESH_INTERVAL_HOURS=6
+JOB_EXPIRY_DAYS=30
+RATE_LIMIT_PER_MINUTE=240
 ```
 
-> **Note on Missing API Key:** CareerPilot AI never returns fake AI scores or dummy LLM text. If `OPENROUTER_API_KEY` is blank, document uploads/text extraction, dashboard metrics, and the Application Tracker continue to work normally, while AI endpoints display a clear configuration prompt instructing you to set `OPENROUTER_API_KEY` in `backend/.env`. Changes to `backend/.env` are detected automatically without restarting the backend.
-
-### Frontend (`frontend/.env` — optional)
-
-Defaults to `http://localhost:8765` automatically. Copy `frontend/.env.example` to `frontend/.env` if running the backend on a custom URL:
+Frontend (`frontend/.env.example`):
 
 ```env
 VITE_API_BASE_URL=http://localhost:8765
@@ -105,55 +150,73 @@ VITE_API_BASE_URL=http://localhost:8765
 
 ---
 
-## Local Startup Instructions (Windows PowerShell)
+## Local Setup & Execution
 
-### 1. Start the Backend (Terminal 1)
+### Backend (Terminal 1)
 
 ```powershell
 cd d:\CareerPilot\backend
-.\.venv\Scripts\Activate.ps1
-uvicorn app.main:app --host 127.0.0.1 --port 8765 --reload
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements.txt
+.\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8765 --reload
 ```
 
-*(Or directly without activating the venv: `d:\CareerPilot\backend\.venv\Scripts\uvicorn.exe app.main:app --host 127.0.0.1 --port 8765 --reload`)*
-
-### 2. Start the Frontend (Terminal 2)
+### Frontend (Terminal 2)
 
 ```powershell
 cd d:\CareerPilot\frontend
-npm run dev
+npm install
+npm run dev -- --port 5174
 ```
 
-### 3. Local URLs
-
-- **Frontend Application:** http://localhost:5174
-- **Backend API Base URL:** http://localhost:8765
-- **Interactive Swagger API Docs:** http://localhost:8765/docs
-- **Health & Config Diagnostics:** http://localhost:8765/api/config/status
+- **Local Frontend:** http://localhost:5174
+- **Local Backend:** http://127.0.0.1:8765
+- **Swagger API Docs:** http://127.0.0.1:8765/docs
 
 ---
 
-## Running Automated Tests
+## Key API Endpoints
+
+| Area | Endpoint | Method |
+| :--- | :--- | :--- |
+| Health & Config | `/api/health`, `/api/config/status` | `GET` |
+| Dashboard | `/api/dashboard/overview` | `GET` |
+| Resumes | `/api/resumes`, `/api/resumes/upload`, `/api/resumes/{id}/analyze` | `GET`, `POST` |
+| ATS & Match | `/api/ats/analyze`, `/api/job-match/analyze` | `POST` |
+| Improver | `/api/improver/rewrite` | `POST` |
+| Job Hunter | `/api/job-hunter/sources`, `/api/job-hunter/discover`, `/api/job-hunter/jobs`, `/api/job-hunter/jobs/manual` | `GET`, `POST` |
+| Tailoring & Export | `/api/job-hunter/tailor`, `/api/job-hunter/tailored-resumes/{id}/export/pdf` | `POST`, `GET` |
+| Company Boards | `/api/intelligence/boards`, `/api/intelligence/boards/{id}` | `GET`, `POST`, `PATCH`, `DELETE` |
+| Scheduler & Alerts | `/api/intelligence/scheduler/status`, `/api/intelligence/scheduler/run`, `/api/intelligence/notifications` | `GET`, `POST`, `PUT` |
+| Career Intel & RAG | `/api/intelligence/chat`, `/api/intelligence/skill-gaps`, `/api/intelligence/salaries` | `POST`, `GET` |
+| Applications | `/api/applications`, `/api/applications/analytics` | `GET`, `POST`, `PATCH`, `DELETE` |
+
+```bash
+curl https://maokw0po6h.execute-api.us-east-1.amazonaws.com/api/health
+curl https://maokw0po6h.execute-api.us-east-1.amazonaws.com/api/job-hunter/sources
+```
+
+---
+
+## Testing & Verification
 
 ```powershell
-# Backend Pytest Suite
+# Backend unit & regression suite (36 tests)
 cd d:\CareerPilot\backend
 .\.venv\Scripts\pytest.exe -v
 
-# Frontend Vitest Suite
+# Frontend TypeScript check, Vitest (3 tests), and production build
 cd d:\CareerPilot\frontend
-npm test
+npx tsc -b
+npm test -- --run
+npm run build
 ```
 
 ---
 
-## Troubleshooting
+## Known Limitations
 
-- **"OpenRouter API Key Required" Banner Appears:**
-  Open `d:\CareerPilot\backend\.env`, paste a valid key from https://openrouter.ai/keys into `OPENROUTER_API_KEY=...`, save the file, and click **Re-check Status** in the top-right **Configure OpenRouter** modal.
-- **"Cannot connect to CareerPilot backend at http://localhost:8000":**
-  Verify the FastAPI server is running on port `8000` and that `CORS_ORIGINS` in `backend/.env` includes `http://localhost:5173`.
-- **"Insufficient readable text extracted from the document":**
-  Ensure your uploaded PDF is a text-based PDF rather than a scanned photograph/image without embedded text, and is under `10 MB`.
-- **Port Already in Use:**
-  Stop any existing process using port `8000` or `5173`, or override the port (`--port 8001` and `VITE_API_BASE_URL=http://localhost:8001`).
+- **CloudFront verification:** Account `158031729762` requires AWS Support verification before adding CloudFront distributions. Once verified, CloudFront OAC can be attached directly to the synced private S3 bucket.
+- **Job sources without public APIs:** Foundit, Internshala, Shine, Apna, and Unstop do not offer self-serve REST APIs and are reported as unavailable (no scraping).
+- **Email digest delivery:** Alerts and digest previews work in-app; SMTP email delivery is optional/unconfigured.
+- **Screenshots:** Live production verification screenshots were captured locally during browser QA and are not committed to the repository.
