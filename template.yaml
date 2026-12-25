@@ -1,0 +1,163 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Transform: AWS::Serverless-2016-10-31
+Description: >
+  CareerPilot AI — Serverless AWS Deployment (S3 + CloudFront + Lambda + HTTP API Gateway + EventBridge).
+  Do NOT deploy without explicit approval and valid DATABASE_URL + OpenRouter credentials.
+
+Parameters:
+  Environment:
+    Type: String
+    Default: prod
+    AllowedValues: [prod, staging]
+  DatabaseUrl:
+    Type: String
+    NoEcho: true
+    Description: PostgreSQL connection string (e.g. Neon/Supabase free tier) or existing shared DB URL
+  OpenRouterApiKey:
+    Type: String
+    NoEcho: true
+    Default: ""
+  OpenRouterModel:
+    Type: String
+    Default: openai/gpt-4o-mini
+  SchedulerEnabled:
+    Type: String
+    Default: "false"
+    AllowedValues: ["true", "false"]
+  CorsOrigins:
+    Type: String
+    Default: "*"
+
+Globals:
+  Function:
+    Timeout: 30
+    MemorySize: 512
+
+Resources:
+  # ---- Frontend: Private S3 + CloudFront (HTTPS) ----
+  FrontendBucket:
+    Type: AWS::S3::Bucket
+    Properties:
+      PublicAccessBlockConfiguration:
+        BlockPublicAcls: true
+        BlockPublicPolicy: true
+        IgnorePublicAcls: true
+        RestrictPublicBuckets: true
+      BucketEncryption:
+        ServerSideEncryptionConfiguration:
+          - ServerSideEncryptionByDefault:
+              SSEAlgorithm: AES256
+
+  FrontendOAC:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig:
+        Name: !Sub "careerpilot-oac-${Environment}"
+        OriginAccessControlOriginType: s3
+        SigningBehavior: always
+        SigningProtocol: sigv4
+
+  FrontendDistribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        DefaultRootObject: index.html
+        PriceClass: PriceClass_100
+        Origins:
+          - Id: S3Origin
+            DomainName: !GetAtt FrontendBucket.RegionalDomainName
+            OriginAccessControlId: !GetAtt FrontendOAC.Id
+            S3OriginConfig:
+              OriginAccessIdentity: ""
+        DefaultCacheBehavior:
+          TargetOriginId: S3Origin
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # CachingOptimized
+        CustomErrorResponses:
+          - ErrorCode: 403
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+          - ErrorCode: 404
+            ResponseCode: 200
+            ResponsePagePath: /index.html
+
+  FrontendBucketPolicy:
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref FrontendBucket
+      PolicyDocument:
+        Statement:
+          - Effect: Allow
+            Principal:
+              Service: cloudfront.amazonaws.com
+            Action: s3:GetObject
+            Resource: !Sub "${FrontendBucket.Arn}/*"
+            Condition:
+              StringEquals:
+                AWS:SourceArn: !Sub "arn:aws:cloudfront::${AWS::AccountId}:distribution/${FrontendDistribution}"
+
+  # ---- Backend: Lambda (Container) + HTTP API Gateway v2 ----
+  BackendLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub "/aws/lambda/careerpilot-api-${Environment}"
+      RetentionInDays: 14
+
+  BackendApi:
+    Type: AWS::Serverless::HttpApi
+    Properties:
+      CorsConfiguration:
+        AllowOrigins:
+          - !Sub "https://${FrontendDistribution.DomainName}"
+        AllowMethods: ["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"]
+        AllowHeaders: ["Content-Type", "Authorization"]
+
+  BackendFunction:
+    Type: AWS::Serverless::Function
+    Metadata:
+      Dockerfile: Dockerfile
+      DockerContext: ./backend
+    Properties:
+      FunctionName: !Sub "careerpilot-api-${Environment}"
+      PackageType: Image
+      Architectures: [arm64]
+      Environment:
+        Variables:
+          DATABASE_URL: !Ref DatabaseUrl
+          OPENROUTER_API_KEY: !Ref OpenRouterApiKey
+          OPENROUTER_MODEL: !Ref OpenRouterModel
+          JOB_SCHEDULER_ENABLED: !Ref SchedulerEnabled
+          CORS_ORIGINS: !Sub "https://${FrontendDistribution.DomainName}"
+      Events:
+        ApiProxy:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BackendApi
+            Path: /{proxy+}
+            Method: ANY
+        ApiRoot:
+          Type: HttpApi
+          Properties:
+            ApiId: !Ref BackendApi
+            Path: /
+            Method: ANY
+        DailyDiscoverySchedule:
+          Type: Schedule
+          Properties:
+            ScheduleExpression: rate(6 hours)
+            Enabled: false
+            Description: Optional 6-hour scheduled job discovery trigger
+
+Outputs:
+  FrontendUrl:
+    Description: HTTPS CloudFront URL for CareerPilot AI
+    Value: !Sub "https://${FrontendDistribution.DomainName}"
+  ApiUrl:
+    Description: HTTP API Gateway endpoint for CareerPilot AI backend
+    Value: !Sub "https://${BackendApi}.execute-api.${AWS::Region}.amazonaws.com"
+  FrontendBucketName:
+    Value: !Ref FrontendBucket
+  CloudFrontDistributionId:
+    Value: !Ref FrontendDistribution

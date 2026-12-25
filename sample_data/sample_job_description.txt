@@ -1,0 +1,2 @@
+Senior Full-Stack GenAI Engineer
+We are seeking a Senior Full-Stack GenAI Engineer proficient in Python, FastAPI, Pydantic, React, TypeScript, LangChain, PostgreSQL, Docker, and Kubernetes to build production AI SaaS workflows, structured LLM pipelines, and high-performance customer dashboards.
