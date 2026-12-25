@@ -51,7 +51,7 @@ jobs:
           npm run build
 
   deploy:
-    name: Deploy to AWS (S3 + CloudFront + Lambda)
+    name: Deploy to AWS (Lambda HTTPS + Private S3)
     needs: test
     if: github.event_name == 'workflow_dispatch' || github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
@@ -64,6 +64,23 @@ jobs:
       STACK_NAME: careerpilot-ai-prod
     steps:
       - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+
+      - name: Build single-origin frontend bundle into backend/static
+        working-directory: frontend
+        env:
+          # "/" trims to "" via .replace(/\/$/, '') for clean same-origin /api/* HTTPS calls
+          VITE_API_BASE_URL: "/"
+        run: |
+          npm ci
+          npm run build
+          rm -rf ../backend/static
+          cp -r dist ../backend/static
 
       - name: Configure AWS credentials via OIDC
         uses: aws-actions/configure-aws-credentials@v4
@@ -93,47 +110,29 @@ jobs:
             --resolve-image-repos \
             --parameter-overrides "${PARAMS[@]}"
 
-      - name: Read stack outputs
+      - name: Read stack outputs and sync backup frontend assets to private S3
         id: outputs
         run: |
           BUCKET=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='FrontendBucketName'].OutputValue" --output text)
-          CF_ID=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='CloudFrontDistributionId'].OutputValue" --output text)
-          CF_URL=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='FrontendUrl'].OutputValue" --output text)
-          API_URL=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='ApiUrl'].OutputValue" --output text)
+          APP_URL=$(aws cloudformation describe-stacks --stack-name "${STACK_NAME}" --region "${AWS_REGION}" --query "Stacks[0].Outputs[?OutputKey=='FrontendUrl'].OutputValue" --output text)
           echo "bucket=${BUCKET}" >> "$GITHUB_OUTPUT"
-          echo "cf_id=${CF_ID}" >> "$GITHUB_OUTPUT"
-          echo "cf_url=${CF_URL}" >> "$GITHUB_OUTPUT"
-          echo "api_url=${API_URL}" >> "$GITHUB_OUTPUT"
+          echo "app_url=${APP_URL}" >> "$GITHUB_OUTPUT"
+          aws s3 sync frontend/dist/ "s3://${BUCKET}/" --delete --exclude "index.html" --cache-control "public,max-age=31536000,immutable" --region "${AWS_REGION}"
+          aws s3 cp frontend/dist/index.html "s3://${BUCKET}/index.html" --cache-control "no-cache,no-store,must-revalidate" --content-type "text/html" --region "${AWS_REGION}"
 
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "22"
-          cache: npm
-          cache-dependency-path: frontend/package-lock.json
-
-      - name: Build and sync frontend to S3 with cache headers + CloudFront invalidation
-        working-directory: frontend
+      - name: Post-deployment HTTPS smoke tests
         env:
-          VITE_API_BASE_URL: ${{ steps.outputs.outputs.api_url }}
-          FRONTEND_BUCKET: ${{ steps.outputs.outputs.bucket }}
-          CLOUDFRONT_DISTRIBUTION_ID: ${{ steps.outputs.outputs.cf_id }}
+          APP_URL: ${{ steps.outputs.outputs.app_url }}
         run: |
-          npm ci
-          npm run build
-          aws s3 sync dist/ "s3://${FRONTEND_BUCKET}/" --delete --exclude "index.html" --cache-control "public,max-age=31536000,immutable" --region "${AWS_REGION}"
-          aws s3 cp dist/index.html "s3://${FRONTEND_BUCKET}/index.html" --cache-control "no-cache,no-store,must-revalidate" --content-type "text/html" --region "${AWS_REGION}"
-          aws cloudfront create-invalidation --distribution-id "${CLOUDFRONT_DISTRIBUTION_ID}" --paths "/index.html"
-
-      - name: Post-deployment smoke tests
-        env:
-          API_URL: ${{ steps.outputs.outputs.api_url }}
-          CF_URL: ${{ steps.outputs.outputs.cf_url }}
-        run: |
-          echo "Probing backend health: ${API_URL}/api/health"
-          for i in $(seq 1 6); do
-            if curl -fsS "${API_URL}/api/health"; then break; fi
+          echo "Live HTTPS App URL: ${APP_URL}"
+          echo "1. Probing /api/health..."
+          for i in $(seq 1 8); do
+            if curl -fsS "${APP_URL}/api/health"; then break; fi
             sleep 5
           done
           echo ""
-          echo "Probing frontend HTTPS: ${CF_URL}"
-          curl -fsSI "${CF_URL}" | head -n 5
+          echo "2. Probing / (React SPA HTML)..."
+          curl -fsSI "${APP_URL}/" | head -n 5
+          echo "3. Probing /api/job-hunter/sources (DB connectivity)..."
+          curl -fsS "${APP_URL}/api/job-hunter/sources" | head -c 300
+          echo ""
